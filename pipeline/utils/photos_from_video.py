@@ -1,5 +1,6 @@
 import cv2
 import yt_dlp
+import json
 
 
 def capture_youtube_frame(youtube_url, timestamp_sec, output_path="frame.jpg"):
@@ -7,6 +8,10 @@ def capture_youtube_frame(youtube_url, timestamp_sec, output_path="frame.jpg"):
   ydl_opts = {
       "format": "best[ext=mp4]",
       "quiet": True,
+      "cookiefile": "cookies.txt",
+      "sleep_interval": 5,
+      "max_sleep_interval": 10,
+      "sleep_interval_requests": 1,
   }
 
   with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -36,4 +41,12 @@ def capture_youtube_frame(youtube_url, timestamp_sec, output_path="frame.jpg"):
 
 # Example usage: Grab a frame at 45 seconds
 if __name__ == "__main__":
-    capture_youtube_frame("https://youtube.com", 45)
+
+
+  with open("kpop_info/kpop_fancam.json", "r", encoding="utf-8") as file:
+    data = json.load(file)
+    link = data['stella_hearts2hearts'][0]
+
+    
+      
+    capture_youtube_frame(link, 45)

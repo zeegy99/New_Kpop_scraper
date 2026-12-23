@@ -11,7 +11,6 @@ for group in data['kpop_groups']:
         for title, url in find_m2_fancams(member, group, 10):
             fancams.append(url)
 
-        print(fancams)
         
         with open("kpop_info/kpop_fancam.json", 'r', encoding="utf-8") as file:
             box = json.load(file)

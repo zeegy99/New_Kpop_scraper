@@ -10,9 +10,11 @@ import cv2
 
 MODEL_URL = (
     "https://github.com/opencv/opencv_zoo/raw/main/models/"
-    "face_detection_yunet/face_detection_yunet_2023mar.onnx"
+    "face_detection_yunet/face_detection_yunet_2026may.onnx"
 )
-MODEL_PATH = Path(__file__).resolve().parent / "models" / "face_detection_yunet_2023mar.onnx"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+MODEL_PATH = PROJECT_ROOT / "models" / "face_detection_yunet_2026may.onnx"
+FACES_DIR = PROJECT_ROOT / "face_detection"
 
 
 def ensure_model(model_path=MODEL_PATH):
@@ -115,6 +117,29 @@ def process_image(image_path, out_dir, detector, padding=0.2, size=256):
     cv2.imwrite(str(out_dir / f"{image_path.stem}_face.png"), crop)
     print(f"{image_path.name}: saved face crop")
     return crop
+
+
+def save_all_faces(image_path, out_dir, detector, padding=0.2, size=256, min_face=60):
+    """Save every face in the image as out_dir/<name>_<i>_face.png. Returns the saved paths.
+
+    Faces narrower or shorter than min_face pixels are skipped as too blurry to be useful.
+    """
+    image_path, out_dir = Path(image_path), Path(out_dir)
+    img = cv2.imread(str(image_path))
+    if img is None:
+        print(f"Could not read {image_path}")
+        return []
+
+    faces = [f for f in detect_faces(img, detector) if min(f["box"][2:]) >= min_face]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    saved = []
+    for i, crop in enumerate(crop_faces(img, faces, padding, size)):
+        path = out_dir / f"{image_path.stem}_{i}_face.png"
+        if not cv2.imwrite(str(path), crop):
+            raise OSError(f"Could not write {path}")
+        saved.append(path)
+    print(f"{image_path.name}: saved {len(saved)} face(s)")
+    return saved
 
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}

@@ -1,3 +1,5 @@
 .venv
-
+photos
 cookies.txt
+models/ 
+face_detection/

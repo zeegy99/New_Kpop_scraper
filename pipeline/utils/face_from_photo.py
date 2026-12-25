@@ -4,6 +4,11 @@ import os
 import json
 from glob import glob
 from functools import lru_cache
+from pathlib import Path
+
+from utils.remove_blur import check_photo_quality
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]    # utils/ -> pipeline/ -> project root
 
 
 def face_pad(img, boxes, pad=0.2):
@@ -27,12 +32,12 @@ def get_members(group_name) -> list:
     '''
     Return the group's member names from kpop_groups.json
     '''
-    with open("kpop_info/kpop_groups.json", "r", encoding="utf-8") as f:
+    with open(PROJECT_ROOT / "kpop_info" / "kpop_groups.json", "r", encoding="utf-8") as f:
         return json.load(f)[group_name]
 @lru_cache(maxsize=None)    # only runs once, then reuses the loaded models
 def load_models():
-    det = cv.FaceDetectorYN.create("models/face_detection_yunet_2026may.onnx", "", (320, 320), score_threshold=0.8)
-    rec = cv.FaceRecognizerSF.create("models/face_recognition_sface_2021dec.onnx", "")
+    det = cv.FaceDetectorYN.create(str(PROJECT_ROOT / "models" / "face_detection_yunet_2026may.onnx"), "", (320, 320), score_threshold=0.8)
+    rec = cv.FaceRecognizerSF.create(str(PROJECT_ROOT / "models" / "face_recognition_sface_2021dec.onnx"), "")
     return det, rec
 def embed(photo):
     '''
@@ -53,7 +58,7 @@ def get_references(member):
     '''
     Embeddings of the member's reference photos
     '''
-    embeddings = [embed(cv.imread(p)) for p in glob(f"reference_photos/*/{member}/*.*")]
+    embeddings = [embed(cv.imread(p)) for p in glob(f"{PROJECT_ROOT}/reference_photos/*/{member}/*.*")]
     return [e for e in embeddings if e is not None]
 def compare_similarity(member, img) -> float:
     '''
@@ -63,7 +68,7 @@ def compare_similarity(member, img) -> float:
     references = get_references(member)
     if not references:
         return 0.0
-    face = embed(img)
+    face = img
     if face is None:
         return 0.0
 
@@ -71,7 +76,7 @@ def compare_similarity(member, img) -> float:
     score = sum(rec.match(face, r, cv.FaceRecognizerSF_FR_COSINE) for r in references) / len(references)
     return score if score >= 0.363 else 0.0
 def next_face_path(group_name, member):
-    folder = f"sorted_by_algorithm/{group_name}/{member}"
+    folder = f"{PROJECT_ROOT}/sorted_by_algorithm/{group_name}/{member}"
     os.makedirs(folder, exist_ok=True)
     idx = 0
     while os.path.exists(f"{folder}/{member}_{idx}_face.png"):
@@ -81,7 +86,7 @@ def next_face_path(group_name, member):
 def photo_to_idol(img, group_name):
     
     h, w = img.shape[:2]
-    det, _ = load_models()
+    det, rec = load_models()
     det.setInputSize((w, h))
     output = img.copy()
     _, faces = det.detect(output)
@@ -93,10 +98,15 @@ def photo_to_idol(img, group_name):
             if w < 60 or h < 60:                        
                 continue
             crop = face_pad(img, (x, y, w, h))
+            passed, _ = check_photo_quality(crop, face)
+            if not passed:
+                continue
+            # reuse the face found in the full frame, detecting again on the crop loses some good faces
+            face_embedding = rec.feature(rec.alignCrop(img, face)).copy()
             members = get_members(group_name)
             best_member, best_score = None, 0.0
             for member in members:
-                score = compare_similarity(member, crop)
+                score = compare_similarity(member, face_embedding)
                 if score > best_score:
                     best_member, best_score = member, score
             if best_member is not None:

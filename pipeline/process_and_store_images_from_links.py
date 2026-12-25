@@ -32,9 +32,11 @@ def run_main():
                     )
                     # recognized faces go to sorted_by_algorithm/<group>/<member>_<idx>_face.png
                     for frame in frames:
-
+                        
                         print(frame.name, photo_to_idol(cv.imread(str(frame)), group))
                 except Exception as e:
                     print(f"SKIPPED {link}: {e}")
             break
         break
+if __name__ == "__main__":
+    run_main()

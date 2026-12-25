@@ -59,7 +59,7 @@ def save_frame(cap, timestamp_sec, output_path):
     # imwrite returns False, rather than raising, when it can't write the file
     if not cv2.imwrite(str(output_path), frame, params):
         raise OSError(f"Could not write {output_path}")
-    print(f"Saved frame at {timestamp_sec}s to {output_path}")
+    # print(f"Saved frame at {timestamp_sec}s to {output_path}")
     return output_path
 
 

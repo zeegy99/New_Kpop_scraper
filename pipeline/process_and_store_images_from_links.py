@@ -38,5 +38,33 @@ def run_main():
                     print(f"SKIPPED {link}: {e}")
             break
         break
+
+def run_group(group_name):
+    if not data[group_name]:
+        return "Error"
+    group = group_name
+    for idol in data[group_name]:
+        abbreviation = f"{idol}_{group}"
+        print(abbreviation)
+
+        fancam_links = box[abbreviation]
+        for idx, link in enumerate(fancam_links):
+            print(f"This is the link: {link}")
+
+            try:
+            # every 5 seconds, saved as photos/<idol>_<group>/<idol>_<group>_<idx>_<time>.jpg
+                frames = capture_youtube_frames(
+                    link,
+                    range(5, 200, 5),
+                    name=f"{abbreviation}_{idx}",
+                    output_dir=PHOTOS_DIR / abbreviation,
+                )
+                # recognized faces go to sorted_by_algorithm/<group>/<member>_<idx>_face.png
+                for frame in frames:
+                    
+                    print(frame.name, photo_to_idol(cv.imread(str(frame)), group))
+            except Exception as e:
+                print(f"SKIPPED {link}: {e}")
+      
 if __name__ == "__main__":
-    run_main()
+    run_group("meovv")

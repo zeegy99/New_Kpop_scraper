@@ -1,5 +1,6 @@
 {
-    "kpop_groups": ["hearts2hearts", "illit"],
+    "kpop_groups": ["hearts2hearts", "illit", "meovv"],
     "hearts2hearts": ["ian", "stella","yuha", "carmen", "ye-on", "a-na", "jiwoo", "juun"],
-    "illit": ["wonhee", "yunah", "moka", "iroha", "minju"]
+    "illit": ["wonhee", "yunah", "moka", "iroha", "minju"],
+    "meovv": ["narin", "ella", "gawon", "sooin", "anna"]
 }

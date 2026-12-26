@@ -60,7 +60,7 @@ def get_references(member):
     '''
     embeddings = [embed(cv.imread(p)) for p in glob(f"{PROJECT_ROOT}/reference_photos/*/{member}/*.*")]
     return [e for e in embeddings if e is not None]
-def compare_similarity(member, img) -> float:
+def compare_similarity(member, img, threshold = 0.363) -> float:
     '''
     Average similarity between the face in img and the member's reference photos.
     Returns 0.0 (counts as False) if it's below 0.363, i.e. not the same person.
@@ -74,7 +74,7 @@ def compare_similarity(member, img) -> float:
 
     _, rec = load_models()
     score = sum(rec.match(face, r, cv.FaceRecognizerSF_FR_COSINE) for r in references) / len(references)
-    return score if score >= 0.363 else 0.0
+    return score if score >= threshold else 0.0
 def next_face_path(group_name, member):
     folder = f"{PROJECT_ROOT}/sorted_by_algorithm/{group_name}/{member}"
     os.makedirs(folder, exist_ok=True)
@@ -115,4 +115,38 @@ def photo_to_idol(img, group_name):
     if saved:
         return True, "success"
     return False, "no similarity"
-          
+
+
+def photo_to_idol_set_threshold(img, group_name, threshold):
+    
+    h, w = img.shape[:2]
+    det, rec = load_models()
+    det.setInputSize((w, h))
+    output = img.copy()
+    _, faces = det.detect(output)
+
+    saved = False
+    if faces is not None:
+        for i, face in enumerate(faces):
+            x, y, w, h = face[:4].astype(int)
+            if w < 60 or h < 60:                        
+                continue
+            crop = face_pad(img, (x, y, w, h))
+            passed, _ = check_photo_quality(crop, face)
+            if not passed:
+                continue
+            # reuse the face found in the full frame, detecting again on the crop loses some good faces
+            face_embedding = rec.feature(rec.alignCrop(img, face)).copy()
+            members = get_members(group_name)
+            best_member, best_score = None, 0.0
+            for member in members:
+                score = compare_similarity(member, face_embedding, threshold)
+                if score >= best_score:
+                    best_member, best_score = member, score
+            if best_member is not None:
+                # cv.imwrite(next_face_path(group_name, best_member), crop)
+                saved = True
+    if saved:
+        return True, "success", best_member, best_score
+    return False, "no similarity", "piss", "piss"
+

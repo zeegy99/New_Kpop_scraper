@@ -1,11 +1,18 @@
+"""Label each face crop by member, saving to verification/labels.csv.
+
+Run:  python verification/label_crops.py
+Number keys pick a member, u undoes the last label and goes back to it, q quits.
+Crops that already have a label are skipped, so you can quit and carry on later.
+"""
 import csv
 from pathlib import Path
-import cv2 as cv
 
-cv.namedWindow("face", cv.WINDOW_NORMAL)
-dir = Path(__file__).resolve().parents[0]/'crops'
-cv.namedWindow("face", cv.WINDOW_NORMAL)
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+import cv2 as cv
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+CROPS_DIR = HERE / "crops"
+LABELS_PATH = HERE / "labels.csv"
 
 KEYS = {
     ord("1"): "a-na",
@@ -18,62 +25,92 @@ KEYS = {
     ord("8"): "yuha",
     ord("0"): "unknown",
 }
+UNDO = ord("u")
+QUIT = ord("q")
 
-idx = 0
-font = cv.FONT_HERSHEY_SIMPLEX   # Font style
+FONT = cv.FONT_HERSHEY_SIMPLEX
+COLOR = (0, 255, 0)  # BGR green
+FONT_SCALE = 0.7
+THICKNESS = 2
 
-color = (0, 255, 0)               # BGR color (Green)
-
-
-font_scale = 0.7
-thickness = 2
 
 def add_legend(img):
     # add 170 px of black on the left
     img = cv.copyMakeBorder(img, 0, 0, 170, 0, cv.BORDER_CONSTANT, value=(0, 0, 0))
     for i, (key, name) in enumerate(KEYS.items()):
-        cv.putText(img, f"{chr(key)}: {name}", (10, 30 + i * 30), font, font_scale, color, thickness)
+        cv.putText(img, f"{chr(key)}: {name}", (10, 30 + i * 30), FONT, FONT_SCALE, COLOR, THICKNESS)
     return img
 
-text = "1: A-na, 2: Carmen, 3: Ian, 4: Jiwoo, 5: Juun, 6: Stella, 7: Ye-on, 8: Yuha"
 
-def write_to_csv(crop, label):
-    fieldnames = ["crop", "human_label"]
-    with open(PROJECT_ROOT/"verification"/"labels.csv", mode='a', newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames)
+def done_screen():
+    img = np.zeros((120, 480, 3), dtype=np.uint8)
+    cv.putText(img, "All crops labeled", (10, 45), FONT, FONT_SCALE, COLOR, THICKNESS)
+    cv.putText(img, "u: undo last, q: quit", (10, 85), FONT, FONT_SCALE, COLOR, THICKNESS)
+    return img
 
-        writer.writerow({"crop": crop, "human_label": label})
 
-    return 
+def read_rows():
+    """All rows of labels.csv, header first."""
+    if not LABELS_PATH.exists():
+        return [["crop", "human_label"]]
+    with open(LABELS_PATH, newline="", encoding="utf-8") as file:
+        return list(csv.reader(file)) or [["crop", "human_label"]]
 
-for file in dir.iterdir():
-    print(file)
-    img = cv.imread(file)
 
-    cv.imshow("face", add_legend(img))
-    key = cv.waitKey(0)
+def write_rows(rows):
+    with open(LABELS_PATH, mode="w", newline="", encoding="utf-8") as file:
+        csv.writer(file).writerows(rows)
 
-    while key not in KEYS and key != ord("q"):
-        key = cv.waitKey(0)      # wrong key, wait for another
 
-    if key == ord("q"):
-        break
+def wait_for_key(allowed):
+    while True:
+        key = cv.waitKey(0)
+        if key in allowed:
+            return key
 
-    write_to_csv(file.name, KEYS[key])
-    # print(file.name, KEYS[key])
-    
-  
-cv.destroyAllWindows()
-    
 
-# cv.imshow("face", img)
-# print(HERE)
-'''
+def main():
+    crops = sorted(CROPS_DIR.glob("*.png"))
+    names = [crop.name for crop in crops]
+    rows = read_rows()
+    labeled = {row[0] for row in rows[1:]}
 
-fieldnames = ['crop', 'human_label']
-with open("verification/verification/labels.csv", mode="a", newline="", encoding="utf-8") as file:
-    writer = csv.writer(file)
+    cv.namedWindow("face", cv.WINDOW_NORMAL)
+    idx = 0
+    while True:
+        # move forward to the next crop without a label
+        while idx < len(crops) and names[idx] in labeled:
+            idx += 1
 
-    
-    writer.writerows([img_name, human_input])
-    '''
+        if idx < len(crops):
+            print(f"{idx + 1}/{len(crops)} {names[idx]}")
+            cv.imshow("face", add_legend(cv.imread(str(crops[idx]))))
+            key = wait_for_key({*KEYS, UNDO, QUIT})
+        else:
+            print("All crops labeled")
+            cv.imshow("face", done_screen())
+            key = wait_for_key({UNDO, QUIT})
+
+        if key == QUIT:
+            break
+
+        if key == UNDO:
+            if len(rows) == 1:  # only the header is left
+                print("Nothing to undo")
+                continue
+            name, label = rows.pop()[:2]
+            labeled.discard(name)
+            write_rows(rows)
+            print(f"Undid {name} ({label})")
+            idx = names.index(name)  # go back to that crop
+            continue
+
+        rows.append([names[idx], KEYS[key]])
+        labeled.add(names[idx])
+        write_rows(rows)
+
+    cv.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()

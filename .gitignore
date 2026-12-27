@@ -4,6 +4,7 @@ cookies.txt
 models/ 
 face_detection/
 sorted_by_algorithm/
-verification/crops
+verification/crops*
 verification/rejected
 current_sorted_zip/
+frontend/zeg_photo

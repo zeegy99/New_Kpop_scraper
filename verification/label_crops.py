@@ -1,30 +1,21 @@
-"""Label each face crop by member, saving to verification/labels.csv.
+"""Label each face crop by member, saving to a labels csv for that group.
 
-Run:  python verification/label_crops.py
+Run:  python verification/label_crops.py meovv
+Make the crops first with:  python face_verification_model/only_yunet.py meovv
 Number keys pick a member, u undoes the last label and goes back to it, q quits.
 Crops that already have a label are skipped, so you can quit and carry on later.
 """
 import csv
+import json
+import sys
 from pathlib import Path
 
 import cv2 as cv
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-CROPS_DIR = HERE / "crops"
-LABELS_PATH = HERE / "labels.csv"
+FANCAMS_PATH = HERE.parent / "kpop_info" / "kpop_fancam.json"
 
-KEYS = {
-    ord("1"): "a-na",
-    ord("2"): "carmen",
-    ord("3"): "ian",
-    ord("4"): "jiwoo",
-    ord("5"): "juun",
-    ord("6"): "stella",
-    ord("7"): "ye-on",
-    ord("8"): "yuha",
-    ord("0"): "unknown",
-}
 UNDO = ord("u")
 QUIT = ord("q")
 
@@ -34,10 +25,32 @@ FONT_SCALE = 0.7
 THICKNESS = 2
 
 
-def add_legend(img):
+def group_paths(group):
+    """The group's crops folder and labels file."""
+    if group == "hearts2hearts":  # labeled before there were other groups
+        return HERE / "crops", HERE / "labels.csv"
+    return HERE / f"crops_{group}", HERE / f"labels_{group}.csv"
+
+
+def group_keys(group):
+    """Number keys for the group's members, in alphabetical order. 0 is unknown."""
+    # kpop_groups.json can be missing members, so use the names in kpop_fancam.json
+    with open(FANCAMS_PATH, encoding="utf-8") as file:
+        names = json.load(file)
+    members = sorted(name.removesuffix(f"_{group}") for name in names if name.endswith(f"_{group}"))
+    if not members:
+        sys.exit(f"No members found for {group}")
+    if len(members) > 9:
+        sys.exit(f"{group} has {len(members)} members, but there are only 9 number keys")
+    keys = {ord(str(i)): member for i, member in enumerate(members, start=1)}
+    keys[ord("0")] = "unknown"
+    return keys
+
+
+def add_legend(img, keys):
     # add 170 px of black on the left
     img = cv.copyMakeBorder(img, 0, 0, 170, 0, cv.BORDER_CONSTANT, value=(0, 0, 0))
-    for i, (key, name) in enumerate(KEYS.items()):
+    for i, (key, name) in enumerate(keys.items()):
         cv.putText(img, f"{chr(key)}: {name}", (10, 30 + i * 30), FONT, FONT_SCALE, COLOR, THICKNESS)
     return img
 
@@ -49,16 +62,16 @@ def done_screen():
     return img
 
 
-def read_rows():
-    """All rows of labels.csv, header first."""
-    if not LABELS_PATH.exists():
+def read_rows(labels_path):
+    """All rows of the labels csv, header first."""
+    if not labels_path.exists():
         return [["crop", "human_label"]]
-    with open(LABELS_PATH, newline="", encoding="utf-8") as file:
+    with open(labels_path, newline="", encoding="utf-8") as file:
         return list(csv.reader(file)) or [["crop", "human_label"]]
 
 
-def write_rows(rows):
-    with open(LABELS_PATH, mode="w", newline="", encoding="utf-8") as file:
+def write_rows(labels_path, rows):
+    with open(labels_path, mode="w", newline="", encoding="utf-8") as file:
         csv.writer(file).writerows(rows)
 
 
@@ -69,10 +82,14 @@ def wait_for_key(allowed):
             return key
 
 
-def main():
-    crops = sorted(CROPS_DIR.glob("*.png"))
+def main(group):
+    crops_dir, labels_path = group_paths(group)
+    keys = group_keys(group)
+    crops = sorted(crops_dir.glob("*.png"))
+    if not crops:
+        sys.exit(f"No crops in {crops_dir}. Run: python face_verification_model/only_yunet.py {group}")
     names = [crop.name for crop in crops]
-    rows = read_rows()
+    rows = read_rows(labels_path)
     labeled = {row[0] for row in rows[1:]}
 
     cv.namedWindow("face", cv.WINDOW_NORMAL)
@@ -84,8 +101,8 @@ def main():
 
         if idx < len(crops):
             print(f"{idx + 1}/{len(crops)} {names[idx]}")
-            cv.imshow("face", add_legend(cv.imread(str(crops[idx]))))
-            key = wait_for_key({*KEYS, UNDO, QUIT})
+            cv.imshow("face", add_legend(cv.imread(str(crops[idx])), keys))
+            key = wait_for_key({*keys, UNDO, QUIT})
         else:
             print("All crops labeled")
             cv.imshow("face", done_screen())
@@ -100,17 +117,19 @@ def main():
                 continue
             name, label = rows.pop()[:2]
             labeled.discard(name)
-            write_rows(rows)
+            write_rows(labels_path, rows)
             print(f"Undid {name} ({label})")
             idx = names.index(name)  # go back to that crop
             continue
 
-        rows.append([names[idx], KEYS[key]])
+        rows.append([names[idx], keys[key]])
         labeled.add(names[idx])
-        write_rows(rows)
+        write_rows(labels_path, rows)
 
     cv.destroyAllWindows()
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) != 2:
+        sys.exit("Usage: python verification/label_crops.py <group>")
+    main(sys.argv[1])
